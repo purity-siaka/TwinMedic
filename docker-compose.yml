@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: twinmedic
+      POSTGRES_USER: twinmedic
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your environment}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U twinmedic -d twinmedic"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: host=db user=twinmedic password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your environment} dbname=twinmedic port=5432 sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in your environment}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Twin Gates Administrator}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@twingates.local}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Set BOOTSTRAP_ADMIN_PASSWORD in your environment}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      PORT: 8080
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        API_INTERNAL_URL: http://api:8080
+        NEXT_PUBLIC_CURRENCY: ${CURRENCY:-USD}
+    environment:
+      API_INTERNAL_URL: http://api:8080
+      NEXT_PUBLIC_CURRENCY: ${CURRENCY:-USD}
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:
