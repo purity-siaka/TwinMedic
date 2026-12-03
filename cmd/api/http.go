@@ -426,6 +426,16 @@ func (a *API) createStaff(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Role must be admin, doctor, nurse, receptionist or finance")
 		return
 	}
+	var existing models.User
+	err := a.db.WithContext(r.Context()).Where("email = ?", input.Email).First(&existing).Error
+	if err == nil {
+		writeError(w, http.StatusConflict, "A staff member with this email already exists")
+		return
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		serverError(w, "check existing staff email", err)
+		return
+	}
 	user := models.User{Name: input.Name, Email: input.Email, Role: input.Role, Active: true}
 	if err := user.SetPassword(input.Password); err != nil {
 		serverError(w, "hash staff password", err)
