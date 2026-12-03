@@ -62,6 +62,7 @@ func (a *API) routes() http.Handler {
 
 	mux.Handle("GET /api/staff", a.auth(http.HandlerFunc(a.listStaff)))
 	mux.Handle("POST /api/staff", a.auth(a.roles("admin")(http.HandlerFunc(a.createStaff))))
+	mux.Handle("DELETE /api/staff/{id}", a.auth(a.roles("admin")(http.HandlerFunc(a.deleteStaff))))
 	return securityHeaders(mux)
 }
 
@@ -446,6 +447,47 @@ func (a *API) createStaff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, userResponse(&user))
+}
+
+func (a *API) deleteStaff(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseUint(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Invalid staff ID")
+		return
+	}
+
+	currentUser := r.Context().Value(userContextKey).(*models.User)
+	if id == uint64(currentUser.ID) {
+		writeError(w, http.StatusBadRequest, "You cannot delete your own account")
+		return
+	}
+
+	var staff models.User
+	if err := a.db.WithContext(r.Context()).Where("active = ?", true).First(&staff, id).Error; errors.Is(err, gorm.ErrRecordNotFound) {
+		writeError(w, http.StatusNotFound, "Staff member not found")
+		return
+	} else if err != nil {
+		serverError(w, "find staff member", err)
+		return
+	}
+
+	if staff.Role == "admin" {
+		var activeAdminCount int64
+		if err := a.db.WithContext(r.Context()).Model(&models.User{}).Where("active = ? AND role = ?", true, "admin").Count(&activeAdminCount).Error; err != nil {
+			serverError(w, "count active administrators", err)
+			return
+		}
+		if activeAdminCount <= 1 {
+			writeError(w, http.StatusBadRequest, "The last active administrator cannot be deleted")
+			return
+		}
+	}
+
+	if err := a.db.WithContext(r.Context()).Model(&staff).Update("active", false).Error; err != nil {
+		serverError(w, "delete staff member", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {

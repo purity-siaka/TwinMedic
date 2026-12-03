@@ -234,6 +234,12 @@ export default function Home() {
     catch (err) { setError((err as Error).message); }
   }
 
+  async function removeStaff(member: Staff) {
+    if (!window.confirm(`Remove ${fullName(member)} from the staff list?`)) return;
+    try { await api(`/api/staff/${member.id}`, { method: "DELETE" }); await loadSection("Staff"); }
+    catch (err) { setError((err as Error).message); }
+  }
+
   async function updateAppointmentStatus(item: Appointment, status: string) {
     try {
       await api(`/api/appointments/${item.id}`, { method: "PUT", body: JSON.stringify({
@@ -315,7 +321,7 @@ export default function Home() {
           {section === "Patients" && <PatientsTable patients={filteredPatients} query={query} setQuery={setQuery} onEdit={(p) => openModal("patient", p)} onDelete={removePatient} canDelete={["admin", "receptionist"].includes(user.role)} />}
           {section === "Appointments" && <AppointmentsTable appointments={filteredAppointments} patients={patients} staff={staff} query={query} setQuery={setQuery} onEdit={(a) => openModal("appointment", a)} onStatus={updateAppointmentStatus} />}
           {section === "Billing" && <InvoicesTable invoices={filteredInvoices} query={query} setQuery={setQuery} canEdit={roleCanManageBilling} onEdit={(i) => openModal("invoice", i)} onStatus={updateInvoiceStatus} />}
-          {section === "Staff" && <StaffTable staff={staff} />}
+          {section === "Staff" && <StaffTable staff={staff} onDelete={removeStaff} canDelete={user.role === "admin"} currentUserId={user.id} />}
         </div>
       </main>
       {modal && <RecordModal modal={modal} editing={editing} patients={patients} staff={staff} error={error} busy={busy} onClose={() => { setModal(null); setEditing(null); setError(""); }} onSubmit={submitRecord} />}
@@ -379,10 +385,10 @@ function InvoicesTable({ invoices, query, setQuery, canEdit, onEdit, onStatus }:
   </tbody></table></div></div>;
 }
 
-function StaffTable({ staff }: { staff: Staff[] }) {
-  return <div className="table-panel"><div className="table-scroll"><table><thead><tr><th>Team member</th><th>Email</th><th>Role</th><th>Access</th></tr></thead><tbody>
-    {staff.map((member) => <tr key={member.id}><td><PatientName patient={member} /></td><td>{member.email}</td><td style={{ textTransform: "capitalize" }}>{member.role}</td><td><Status value="completed" /></td></tr>)}
-    {staff.length === 0 && <tr><td colSpan={4}><div className="empty-state">No team members yet.</div></td></tr>}
+function StaffTable({ staff, onDelete, canDelete, currentUserId }: { staff: Staff[]; onDelete: (member: Staff) => void; canDelete: boolean; currentUserId: number }) {
+  return <div className="table-panel"><div className="table-scroll"><table><thead><tr><th>Team member</th><th>Email</th><th>Role</th><th>Access</th><th></th></tr></thead><tbody>
+    {staff.map((member) => <tr key={member.id}><td><PatientName patient={member} /></td><td>{member.email}</td><td style={{ textTransform: "capitalize" }}>{member.role}</td><td><Status value="completed" /></td><td>{canDelete && member.id !== currentUserId && <button className="icon-button" onClick={() => onDelete(member)} title="Remove staff member"><Trash2 size={14} /></button>}</td></tr>)}
+    {staff.length === 0 && <tr><td colSpan={5}><div className="empty-state">No team members yet.</div></td></tr>}
   </tbody></table></div><div style={{ padding: "12px 17px", borderTop: "1px solid var(--line)", color: "#89958e", fontSize: 11 }}>Only administrators can add staff accounts. Passwords must be at least 12 characters.</div></div>;
 }
 
